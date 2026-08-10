@@ -399,6 +399,11 @@ int r820t_init(void *dev) {
 	if (devt->tuner_type == RTLSDR_TUNER_R828D || devt->tuner_type == RTLSDR_TUNER_BLOG_V4) {
 		devt->r82xx_c.i2c_addr = R828D_I2C_ADDR;
 		devt->r82xx_c.rafael_chip = CHIP_R828D;
+	} else if (devt->tuner_type == RTLSDR_TUNER_BLOG_V4L) {
+		/* the R828S responds on the R820T's I2C address
+		 * but needs R828D-like PLL handling */
+		devt->r82xx_c.i2c_addr = R820T_I2C_ADDR;
+		devt->r82xx_c.rafael_chip = CHIP_R828S;
 	} else {
 		devt->r82xx_c.i2c_addr = R820T_I2C_ADDR;
 		devt->r82xx_c.rafael_chip = CHIP_R820T;
@@ -654,6 +659,12 @@ static rtlsdr_tuner_iface_t tuners[] = {
 		r820t_set_freq, r820t_set_freq64, r820t_set_bw, r820t_set_bw_center, r820t_set_gain, NULL,
 		r820t_set_gain_mode, r820t_set_i2c_register, r820t_set_i2c_override, r820t_get_i2c_register, r820t_get_i2c_reg_array,
 		r820t_set_sideband
+	},
+	{	// RTLSDR_TUNER_BLOG_V4L
+		r820t_init, r820t_exit,
+		r820t_set_freq, r820t_set_freq64, r820t_set_bw, r820t_set_bw_center, r820t_set_gain, NULL,
+		r820t_set_gain_mode, r820t_set_i2c_register, r820t_set_i2c_override, r820t_get_i2c_register, r820t_get_i2c_reg_array,
+		r820t_set_sideband
 	}
 };
 
@@ -828,7 +839,7 @@ static const char * dsmode_str[] = {
 
 static int isR82xxTuner(rtlsdr_dev_t *dev)
 {
-	return (dev->tuner_type == RTLSDR_TUNER_R820T || dev->tuner_type == RTLSDR_TUNER_R828D || dev->tuner_type == RTLSDR_TUNER_BLOG_V4);
+	return (dev->tuner_type == RTLSDR_TUNER_R820T || dev->tuner_type == RTLSDR_TUNER_R828D || dev->tuner_type == RTLSDR_TUNER_BLOG_V4 || dev->tuner_type == RTLSDR_TUNER_BLOG_V4L);
 }
 
 
@@ -1742,6 +1753,7 @@ const int * get_tuner_gains(rtlsdr_dev_t *dev, int *pNum )
 	case RTLSDR_TUNER_R820T:
 	case RTLSDR_TUNER_R828D:
 	case RTLSDR_TUNER_BLOG_V4:
+	case RTLSDR_TUNER_BLOG_V4L:
 		ptr = r82xx_gains; len = sizeof(r82xx_gains);
 		break;
 	default:
@@ -2622,6 +2634,7 @@ int rtlsdr_set_ds_mode(rtlsdr_dev_t *dev, enum rtlsdr_ds_mode mode, uint32_t fre
 		case RTLSDR_TUNER_R820T:	freq_threshold = 24000000; break; /* ~ */
 		case RTLSDR_TUNER_R828D:	freq_threshold = 28800000; break; /* no idea!!! */
 		case RTLSDR_TUNER_BLOG_V4:	freq_threshold = 1000; break; /* has builtin up-converter: no need for direct sampling */
+		case RTLSDR_TUNER_BLOG_V4L:	freq_threshold = 1000; break; /* has builtin up-converter: no need for direct sampling */
 		}
 	}
 
@@ -3562,9 +3575,22 @@ int rtlsdr_open(rtlsdr_dev_t **out_dev, uint32_t index)
 
 	reg = rtlsdr_i2c_read_reg(dev, R820T_I2C_ADDR, R82XX_CHECK_ADDR);
 	if (reg == R82XX_CHECK_VAL) {
-		fprintf(stderr, "Found Rafael Micro R860 or 820T/2 tuner\n");
-		dev->tuner_type = RTLSDR_TUNER_R820T;
-		dev->tuner_str = "R860/820T/2";
+		/* check dongles EEPROM: the R828S of the RTL-SDR Blog V4L responds
+		 * on the R820T's I2C address, but must not be driven as an R820T:
+		 * it needs R828D-like PLL handling and has a 28.8 MHz upconverter */
+		if ( !strcmp(dev->manufact, "RTLSDRBlog") && !strcmp(dev->product, "Blog V4L") )
+		{
+			fprintf(stderr, "Found RTL-SDR Blog V4L with Rafael Micro R828S tuner\n");
+			dev->tuner_type = RTLSDR_TUNER_BLOG_V4L;
+			dev->tuner_str = "BlogV4L";
+		}
+		else
+		{
+			fprintf(stderr, "Found Rafael Micro R860 or 820T/2 tuner\n");
+			dev->tuner_type = RTLSDR_TUNER_R820T;
+			dev->tuner_str = "R860/820T/2";
+		}
+
 		goto found;
 	}
 
@@ -3688,6 +3714,9 @@ found:
 		/* fall-through */
 	case RTLSDR_TUNER_BLOG_V4:
 		// keep at 28.8 MHz for an RTL-SDR Blog V4 with R828D tuner
+		/* fall-through */
+	case RTLSDR_TUNER_BLOG_V4L:
+		// R828S tuner of RTL-SDR Blog V4L also runs at the RTL 28.8 MHz clock
 		/* fall-through */
 	case RTLSDR_TUNER_R820T:
 #if USE_OLD_DAB_IF_GAIN

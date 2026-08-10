@@ -249,7 +249,10 @@ enum rtlsdr_tuner {
 	RTLSDR_TUNER_FC2580,
 	RTLSDR_TUNER_R820T,		/* R820T, R820T2 and R860 are not distinguishable */
 	RTLSDR_TUNER_R828D,
-	RTLSDR_TUNER_BLOG_V4	/* RTL-SDR BLOG V4 device with a R828D tuner from https://www.rtl-sdr.com/ */
+	RTLSDR_TUNER_BLOG_V4,	/* RTL-SDR BLOG V4 device with a R828D tuner from https://www.rtl-sdr.com/ */
+	RTLSDR_TUNER_BLOG_V4L	/* RTL-SDR BLOG V4L device with a R828S tuner from https://www.rtl-sdr.com/
+				 * the R828S responds on the R820T's I2C address but requires
+				 * R828D-like PLL handling and has a built-in 28.8 MHz upconverter */
 };
 
 /*!
